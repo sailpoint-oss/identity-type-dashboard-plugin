@@ -1,0 +1,84 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!DOCTYPE Plugin PUBLIC "sailpoint.dtd" "sailpoint.dtd">
+<!--
+  Identity Attribute Dashboard Plugin
+  ==============================
+  A dashboard for visualizing and analyzing identities grouped by a configurable
+  custom Identity attribute (e.g. "type", "category", "employeeType").
+
+  Full page available at: /identityiq/plugins/pluginPage.jsf?pn=IdentityTypeDashboard
+-->
+<Plugin certificationLevel="None" displayName="Identity Attribute Dashboard" minSystemVersion="8.0" name="IdentityTypeDashboard" version="1.0.2">
+
+  <Attributes>
+    <Map>
+
+      <!-- ============================================================== -->
+      <!-- Minimum version of this plugin that can be upgraded from.       -->
+      <!-- ============================================================== -->
+      <entry key="minUpgradableVersion" value="1.0.0" />
+
+      <!-- ============================================================== -->
+      <!-- Full page entry. Renders ui/page.xhtml via pluginPage.jsf.      -->
+      <!-- ============================================================== -->
+      <entry key="fullPage">
+        <value>
+          <FullPage title="Identity Attribute Dashboard" />
+        </value>
+      </entry>
+
+      <!-- ============================================================== -->
+      <!-- REST resources. The path each resource is mounted at comes      -->
+      <!-- from the @Path annotation on the class, prefixed by             -->
+      <!--   /identityiq/plugin/rest/{pluginName}/                         -->
+      <!-- ============================================================== -->
+      <entry key="restResources">
+        <value>
+          <List>
+            <String>com.sailpoint.plugin.identitytype.rest.IdentityTypeResource</String>
+          </List>
+        </value>
+      </entry>
+
+      <!-- ============================================================== -->
+      <!-- The SPRight a user needs to access the full page of the plugin.-->
+      <!-- This SPRight is imported by import/install/IdentityTypeRights.xml -->
+      <!-- ============================================================== -->
+      <entry key="rightRequired" value="ViewIdentityAttributeDashboard" />
+
+      <!-- ============================================================== -->
+      <!-- Configurable plugin settings. Administrators edit these on the  -->
+      <!-- Configure dialog at gear icon > Plugins > Configure.            -->
+      <!--                                                                  -->
+      <!-- The "identityTypeAttribute" setting drives the entire plugin    -->
+      <!-- and is read by the REST resource via getSettingString().        -->
+      <!-- ============================================================== -->
+      <entry key="settings">
+        <value>
+          <List>
+            <Setting name="identityTypeAttribute" label="Identity Attribute" dataType="string" defaultValue="type" helpText="The name of the custom Identity attribute that categorizes identities (e.g. 'type', 'category', 'employeeType'). This attribute must already exist in your Identity schema." />
+            <Setting name="pageSize" label="Default Page Size" dataType="int" defaultValue="50" helpText="Default number of identities to show per page in the drill-down list. Maximum 500." />
+            <Setting name="cacheTtlSeconds" label="Cache TTL (seconds)" dataType="int" defaultValue="300" helpText="How long summary and distribution data is cached server-side. Set to 0 to disable caching." />
+            <Setting name="includeInactiveByDefault" label="Include Inactive in Summary" dataType="boolean" defaultValue="true" helpText="When true, the dashboard counts both active and inactive identities. When false, only active identities are included." />
+            <Setting name="maxExportRows" label="Max Rows per CSV Export" dataType="int" defaultValue="50000" helpText="Hard cap on how many identity rows can be streamed in a single CSV export." />
+            <Setting name="displayColumns" label="Display Columns" dataType="string" defaultValue="" helpText="Comma-separated list of Identity attributes to display in the drill-down table (e.g. 'name,email,title,location'). Leave empty to use defaults: name, displayName, email, status, department, manager." />
+          </List>
+        </value>
+      </entry>
+      <entry key="snippets">
+        <value>
+          <List>
+            <Snippet regexPattern=".*" rightRequired="ViewIdentityAttributeDashboard">
+              <Scripts>
+                <String>ui/js/snippets/headerInject.js</String>
+              </Scripts>
+              <StyleSheets>
+                <String>ui/css/IdentityTypeDashboardPlugin.css</String>
+              </StyleSheets>
+            </Snippet>
+          </List>
+        </value>
+      </entry>
+    </Map>
+  </Attributes>
+</Plugin>

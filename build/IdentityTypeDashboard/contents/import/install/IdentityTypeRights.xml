@@ -1,0 +1,37 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!DOCTYPE sailpoint PUBLIC "sailpoint.dtd" "sailpoint.dtd">
+<!--
+  Identity Attribute Dashboard - imported objects.
+
+  Files placed in import/install are imported via the standard IIQ object
+  importer when the plugin is installed. On uninstall these objects remain
+  in the IIQ database, so removing the SPRight requires editing the system
+  configuration manually or with a separate cleanup task.
+
+  Contains:
+    - The SPRight "ViewIdentityAttributeDashboard" referenced by manifest.xml's
+      <entry key="rightRequired"> and by @RequiredRight in the REST resource.
+    - A capability that bundles the right for easy assignment.
+-->
+<sailpoint>
+
+  <!-- ============================================================== -->
+  <!-- SPRight: the granular permission users must have to view the   -->
+  <!-- plugin dashboard and call its REST endpoints.                  -->
+  <!-- ============================================================== -->
+  <SPRight name="ViewIdentityAttributeDashboard" displayName="View Identity Attribute Dashboard">
+    <Description>Grants access to the Identity Attribute Dashboard plugin and its REST endpoints.</Description>        
+  </SPRight>
+
+  <!-- ============================================================== -->
+  <!-- Capability: a role-like wrapper for the SPRight so admins can  -->
+  <!-- assign it directly to identities or workgroups.                -->
+  <!-- ============================================================== -->
+  <Capability name="IdentityAttributeDashboardUser" displayName="Identity Attribute Dashboard User">
+    <Description>Allows the user to view and use the Identity Attribute Dashboard plugin."</Description>
+    <RightRefs>
+      <Reference class="sailpoint.object.SPRight" name="ViewIdentityAttributeDashboard"/>
+    </RightRefs>
+  </Capability>
+
+</sailpoint>
