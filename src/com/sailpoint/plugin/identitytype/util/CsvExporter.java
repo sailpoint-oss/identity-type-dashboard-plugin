@@ -187,10 +187,26 @@ public final class CsvExporter {
     private static String escape(String s) {
         if (s == null)
             return "";
+        s = sanitizeFormulaPrefix(s);
         boolean needsQuotes = s.indexOf(',') >= 0 || s.indexOf('"') >= 0 || s.indexOf('\n') >= 0
                 || s.indexOf('\r') >= 0;
         if (!needsQuotes)
             return s;
         return "\"" + s.replace("\"", "\"\"") + "\"";
+    }
+
+    /**
+     * Prefix values that would be interpreted as formulas by Excel/Sheets
+     * (leading =, +, -, @, tab, or CR) with a single quote so they render as
+     * plain text instead of executing as a formula.
+     */
+    private static String sanitizeFormulaPrefix(String s) {
+        if (s.isEmpty())
+            return s;
+        char c = s.charAt(0);
+        if (c == '=' || c == '+' || c == '-' || c == '@' || c == '\t' || c == '\r') {
+            return "'" + s;
+        }
+        return s;
     }
 }

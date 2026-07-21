@@ -88,7 +88,7 @@ public class IdentityTypeResource extends BasePluginResource {
 
         IdentitySummaryDTO summary = new IdentitySummaryDTO();
         summary.setAttributeName(attrName);
-        summary.setTotalIdentities(countIdentities(null, includeInactive));
+        summary.setTotalIdentities(countIdentities(null, true));
         summary.setActiveIdentities(countIdentities(Filter.eq("inactive", false), true));
         summary.setInactiveIdentities(countIdentities(Filter.eq("inactive", true), true));
         summary.setDistributionByType(buildDistribution(attrName, includeInactive));
@@ -222,19 +222,14 @@ public class IdentityTypeResource extends BasePluginResource {
         final int maxRows = getSettingIntSafe(SETTING_MAX_EXPORT_ROWS, 50000);
         final Filter combined = combineTypeAndStatus(attrName, type, statusFilter);
 
-        // Parse columns from comma-separated string
-        final List<String> exportColumns = parseColumnsParam(columnsParam);
+        // Parse columns from comma-separated string, restricted to the configured allowlist
+        final List<String> requestedColumns = parseColumnsParam(columnsParam);
+        final List<String> exportColumns = restrictToAllowedColumns(requestedColumns, getConfiguredDisplayColumns());
 
         StreamingOutput stream = new StreamingOutput() {
             public void write(java.io.OutputStream out) throws java.io.IOException {
                 try {
-                    // Pass the selected columns to CsvExporter if provided
-                    if (exportColumns != null && !exportColumns.isEmpty()) {
-                        CsvExporter.streamIdentities(getContext(), combined, attrName, maxRows, out, exportColumns);
-                    } else {
-                        // Fallback to default behavior if no columns specified
-                        CsvExporter.streamIdentities(getContext(), combined, attrName, maxRows, out);
-                    }
+                    CsvExporter.streamIdentities(getContext(), combined, attrName, maxRows, out, exportColumns);
                 } catch (GeneralException ge) {
                     throw new java.io.IOException(ge);
                 }
@@ -357,18 +352,8 @@ public class IdentityTypeResource extends BasePluginResource {
             }
         }
 
-        // If no custom columns set, auto-populate from available attributes
+        // If no custom columns configured, use the documented small default set
         if (cols.isEmpty()) {
-            try {
-                List<String> availableAttrs = AttributeUtil.getAvailableIdentityAttributes();
-                if (availableAttrs != null && !availableAttrs.isEmpty()) {
-                    return availableAttrs;
-                }
-            } catch (Exception e) {
-                log.warn("Failed to auto-populate display columns from available attributes", e);
-            }
-
-            // Fallback to defaults if attribute lookup fails or returns empty
             cols.add("name");
             cols.add("displayName");
             cols.add("email");
@@ -378,6 +363,20 @@ public class IdentityTypeResource extends BasePluginResource {
         }
 
         return cols;
+    }
+
+    /** Intersect caller-requested export columns with the admin-configured allowlist. */
+    private List<String> restrictToAllowedColumns(List<String> requested, List<String> allowed) {
+        if (requested == null || requested.isEmpty()) {
+            return allowed;
+        }
+        List<String> filtered = new ArrayList<String>();
+        for (String col : requested) {
+            if (allowed.contains(col)) {
+                filtered.add(col);
+            }
+        }
+        return filtered.isEmpty() ? allowed : filtered;
     }
 
     /** Builds the per-type distribution by iterating distinct values. */
