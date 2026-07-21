@@ -128,24 +128,19 @@
     /* ---------------- bootstrap ---------------- */
 
     function start() {
-        console.log('Dashboard start() called');
         // Apply saved theme before rendering
         applyTheme(safeGetPref(THEME_KEY, 'light'));
 
         var app = document.getElementById('idt-app');
-        console.log('App element found:', app);
         if (!app) {
             console.error('ERROR: idt-app element not found!');
             return;
         }
-        console.log('Calling renderShell...');
         renderShell(app);
-        console.log('Calling loadAll...');
         loadAll();
     }
 
     function renderShell(app) {
-        console.log('renderShell called, clearing app element');
         app.innerHTML = ''
             + '<div class="idt-header">'
             + '<div>'
@@ -233,7 +228,6 @@
                 }
             });
         }
-        console.log('renderShell complete - all event listeners attached');
     }
 
     function setRadioValue(name, value) {
@@ -254,7 +248,6 @@
         showLoadingCards();
         return Promise.all([api.getSummary(), api.getDistribution(), api.getConfig()])
             .then(function (results) {
-                console.log('API responses loaded:', results);
                 state.summary = results[0];
                 state.distribution = results[1];
                 var cfg = results[2];
@@ -263,7 +256,6 @@
                 state.displayColumns = cfg.displayColumns || [];
                 state.availableAttributes = cfg.availableAttributes || [];
 
-                console.log('State updated:', state);
 
                 updateAttributeLabel(state.attributeName);
                 updateChartHeaders(state.attributeName);
@@ -577,28 +569,18 @@
             newVisible.push(cb.value);
         });
 
-        console.log('Column update:', {
-            displayColumns: state.displayColumns,
-            newVisible: newVisible,
-            allCheckboxes: selector.querySelectorAll('input[type="checkbox"]').length,
-            checkedCheckboxes: checkboxes.length
-        });
-
         if (newVisible.length === 0) {
             alert('Please select at least one column to display');
             return;
         }
 
         state.visibleColumns = newVisible;
-        console.log('Updated state.visibleColumns to:', state.visibleColumns);
 
         // Update header visibility
         var headers = document.querySelectorAll('thead th[data-col-idx]');
-        console.log('Found', headers.length, 'headers');
         headers.forEach(function (th) {
             var colIdx = parseInt(th.getAttribute('data-col-idx'), 10);
             var col = state.displayColumns[colIdx];
-            console.log('Header col:', col, 'colIdx:', colIdx, 'visible?:', state.visibleColumns.indexOf(col) >= 0);
             if (state.visibleColumns.indexOf(col) >= 0) {
                 th.style.display = '';
             } else {
@@ -608,7 +590,6 @@
 
         // Update body cell visibility
         var cells = document.querySelectorAll('tbody td[data-col-idx]');
-        console.log('Found', cells.length, 'cells');
         cells.forEach(function (td) {
             var colIdx = parseInt(td.getAttribute('data-col-idx'), 10);
             var col = state.displayColumns[colIdx];
@@ -618,7 +599,6 @@
                 td.style.display = 'none';
             }
         });
-        console.log('Column visibility update complete');
     }
 
     function fetchPage() {
