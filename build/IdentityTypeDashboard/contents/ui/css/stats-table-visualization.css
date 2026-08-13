@@ -1,0 +1,217 @@
+/* Stats Table Bar Chart Visualization Styles */
+
+.idt-stats-bar {
+    padding: 8px 4px;
+    text-align: center;
+    min-width: 300px;
+}
+
+.idt-stats-header {
+    text-align: center;
+    min-width: 300px;
+}
+
+.idt-bar-container {
+    display: flex;
+    height: 24px;
+    background-color: #f0f0f0;
+    border-radius: 4px;
+    overflow: hidden;
+    margin-bottom: 6px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    border: 1px solid #e0e0e0;
+}
+
+.idt-bar-active {
+    background-color: #4caf50;
+    background-image: linear-gradient(90deg, #4caf50, #66bb6a);
+    transition: all 0.3s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-size: 11px;
+    font-weight: bold;
+    min-width: 25px;
+    position: relative;
+}
+
+.idt-bar-inactive {
+    background-color: #f44336;
+    background-image: linear-gradient(90deg, #f44336, #ef5350);
+    transition: all 0.3s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-size: 11px;
+    font-weight: bold;
+    min-width: 25px;
+    position: relative;
+}
+
+/* Show percentage text only if bar is wide enough */
+@media (min-width: 300px) {
+    .idt-bar-active[style*="width: 0%"],
+    .idt-bar-inactive[style*="width: 0%"] {
+        font-size: 0;
+    }
+}
+
+.idt-bar-label {
+    font-size: 11px;
+    color: #666;
+    display: block;
+    font-weight: 500;
+    line-height: 1.3;
+}
+
+/* Hover Effects */
+.idt-bar-container:hover {
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+.idt-bar-container:hover .idt-bar-active,
+.idt-bar-container:hover .idt-bar-inactive {
+    opacity: 0.95;
+}
+
+/* Dark theme support */
+@media (prefers-color-scheme: dark) {
+    .idt-bar-container {
+        background-color: #333;
+        border-color: #555;
+    }
+    
+    .idt-bar-label {
+        color: #999;
+    }
+}
+
+/* Tooltip on hover */
+.idt-bar-active[title]:hover::after,
+.idt-bar-inactive[title]:hover::after {
+    content: attr(title);
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    background-color: #333;
+    color: white;
+    padding: 4px 8px;
+    border-radius: 3px;
+    font-size: 10px;
+    white-space: nowrap;
+    z-index: 10;
+    margin-bottom: 4px;
+    font-weight: normal;
+}
+
+/* Responsive design */
+@media (max-width: 768px) {
+    .idt-stats-bar {
+        padding: 6px 2px;
+        min-width: 200px;
+    }
+    
+    .idt-bar-container {
+        height: 20px;
+        margin-bottom: 4px;
+    }
+    
+    .idt-bar-active,
+    .idt-bar-inactive {
+        font-size: 9px;
+        min-width: 20px;
+    }
+    
+    .idt-bar-label {
+        font-size: 10px;
+    }
+}
+
+@media (max-width: 480px) {
+    .idt-stats-bar {
+        padding: 4px 2px;
+        min-width: 150px;
+    }
+    
+    .idt-bar-container {
+        height: 18px;
+        margin-bottom: 3px;
+    }
+    
+    .idt-bar-active,
+    .idt-bar-inactive {
+        font-size: 8px;
+        min-width: 15px;
+    }
+    
+    .idt-bar-label {
+        font-size: 9px;
+    }
+}
+
+/* Print styles */
+@media print {
+    .idt-bar-container {
+        border: 1px solid #000;
+    }
+    
+    .idt-bar-active {
+        background: #ccc !important;
+        color: black !important;
+    }
+    
+    .idt-bar-inactive {
+        background: #eee !important;
+        color: black !important;
+    }
+}
+
+/* Animation on page load */
+@keyframes slideIn {
+    from {
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.idt-stats-bar {
+    animation: slideIn 0.4s ease-out;
+}
+
+/* Alternative: Simple progress bar style (uncomment if preferred) */
+/*
+.idt-stats-bar {
+    padding: 6px 4px;
+    min-width: 250px;
+}
+
+.idt-progress-bar {
+    display: block;
+    height: 20px;
+    background: linear-gradient(90deg, #4caf50, #66bb6a);
+    border-radius: 3px;
+    position: relative;
+    min-width: 20px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+    transition: width 0.3s ease;
+    margin-bottom: 4px;
+}
+
+.idt-progress-label {
+    font-size: 12px;
+    font-weight: bold;
+    color: #333;
+    text-align: center;
+}
+
+.idt-progress-bar:hover {
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+*/
