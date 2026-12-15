@@ -187,7 +187,14 @@ public final class CsvExporter {
     private static String escape(String s) {
         if (s == null)
             return "";
-        s = sanitizeFormulaPrefix(s);
+
+        // Neutralize spreadsheet formula injection: Excel/Sheets treat cells
+        // starting with these characters as formulas even when quoted, so
+        // prefix with a single quote to force text interpretation.
+        if (s.length() > 0 && FORMULA_TRIGGERS.indexOf(s.charAt(0)) >= 0) {
+            s = "'" + s;
+        }
+
         boolean needsQuotes = s.indexOf(',') >= 0 || s.indexOf('"') >= 0 || s.indexOf('\n') >= 0
                 || s.indexOf('\r') >= 0;
         if (!needsQuotes)
@@ -195,18 +202,5 @@ public final class CsvExporter {
         return "\"" + s.replace("\"", "\"\"") + "\"";
     }
 
-    /**
-     * Prefix values that would be interpreted as formulas by Excel/Sheets
-     * (leading =, +, -, @, tab, or CR) with a single quote so they render as
-     * plain text instead of executing as a formula.
-     */
-    private static String sanitizeFormulaPrefix(String s) {
-        if (s.isEmpty())
-            return s;
-        char c = s.charAt(0);
-        if (c == '=' || c == '+' || c == '-' || c == '@' || c == '\t' || c == '\r') {
-            return "'" + s;
-        }
-        return s;
-    }
+    private static final String FORMULA_TRIGGERS = "=+-@\t\r";
 }

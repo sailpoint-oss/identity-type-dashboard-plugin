@@ -4,9 +4,20 @@ A drag-and-drop IdentityIQ plugin that adds a dashboard for analysing
 identities by a configurable identity attribute (for example `type`:
 employee / contractor / service, or `category`, `employeeType`, ...).
 
-**Version 1.0.4** &nbsp;|&nbsp; **IdentityIQ 9.0+** (Jakarta EE, Java 17/21 runtime)
+**Version 1.0.5** &nbsp;|&nbsp; Two builds from one source tree:
+
+| Your IdentityIQ | Install this zip | REST API namespace |
+|---|---|---|
+| **9.0 or later** | `IdentityTypeDashboard.1.0.5-iiq9.zip` | `jakarta.ws.rs` (Jakarta EE) |
+| **8.5** (any patch level) | `IdentityTypeDashboard.1.0.5-iiq8.zip` | `javax.ws.rs` (Java EE) |
+
+Each zip refuses to install on the other platform (`minSystemVersion` /
+`maxSystemVersion` in its manifest). **Never install the `-iiq8` zip on 9.0**:
+see [Requirements and compatibility](#requirements-and-compatibility).
 
 ![Dashboard overview](docs/screenshots/dashboard-overview.jpg)
+
+*All screenshots use synthetic demo identities from an IdentityIQ lab instance, not customer data.*
 
 > **A note on naming.** The product name is **Identity Attribute Dashboard**.
 > The internal plugin name is still `IdentityTypeDashboard` (plugin zip name,
@@ -20,6 +31,7 @@ employee / contractor / service, or `category`, `employeeType`, ...).
 
 ## Contents
 
+* [What's new in 1.0.5](#whats-new-in-105)
 * [What's new in 1.0.4](#whats-new-in-104)
 * [Features](#features)
 * [Requirements and compatibility](#requirements-and-compatibility)
@@ -27,12 +39,30 @@ employee / contractor / service, or `category`, `employeeType`, ...).
 * [Configuration](#configuration)
 * [Using the dashboard](#using-the-dashboard)
 * [Security model](#security-model)
+* [Reporting a vulnerability](#reporting-a-vulnerability)
 * [REST API reference](#rest-api-reference)
 * [Building from source](#building-from-source)
 * [Project layout](#project-layout)
 * [Troubleshooting](#troubleshooting)
 * [Removing the plugin](#removing-the-plugin)
 * [References](#references)
+
+---
+
+## What's new in 1.0.5
+
+* **Separate IdentityIQ 8.5 and 9.0 builds.** The sources use `jakarta.ws.rs`
+  (9.0). `ant package-iiq8` builds a `javax.ws.rs` zip for 8.5 from the same
+  sources, so 8.5 customers get the same features without putting a `javax`
+  plugin on a 9.0 server. Each zip is limited to its platform by
+  `minSystemVersion` / `maxSystemVersion`.
+* **One version number.** `version` in `build.properties` is written into
+  `manifest.xml` at build time, so the zip name, manifest and README no
+  longer drift apart.
+* **Repository clean-up.** Build output (`build/`, `.class`, `.jar`, `.zip`)
+  is no longer committed (`.gitignore`), the unused Font Awesome files were
+  removed, the Chart.js MIT licence is shipped next to the bundle, and a
+  [security policy](SECURITY.md) was added.
 
 ---
 
@@ -69,8 +99,7 @@ employee / contractor / service, or `category`, `employeeType`, ...).
 **Platform**
 
 * **IdentityIQ 9.0 / Jakarta EE.** REST resources use `jakarta.ws.rs.*`.
-  `minSystemVersion` is now `9.0`. For IdentityIQ 8.x use the code from commit
-  `56eccf1` (the last `javax.ws.rs` version).
+  (From 1.0.5 an IdentityIQ 8.5 zip is built from the same sources.)
 * Includes the earlier hardening: CSV export columns are restricted to the
   configured allow-list, spreadsheet formula-injection characters are neutralised,
   and `totalIdentities` always counts every identity.
@@ -97,9 +126,11 @@ employee / contractor / service, or `category`, `employeeType`, ...).
 
 | | |
 |---|---|
-| IdentityIQ | **9.0 or later** (Jakarta EE namespace) |
-| Runtime Java | Whatever your IdentityIQ 9.0 server runs (17 / 21) |
-| Build | Apache Ant 1.10+, JDK 17 or 21 (bytecode target is Java 8) |
+| IdentityIQ 9.0+ | `-iiq9.zip` (`jakarta.ws.rs`, `minSystemVersion="9.0"`) |
+| IdentityIQ 8.5 | `-iiq8.zip` (`javax.ws.rs`, `minSystemVersion="8.5"`, `maxSystemVersion="8.9"`) |
+| IdentityIQ 8.4 and older | Not supported |
+| Runtime Java | Whatever your IdentityIQ server runs (8.5: Java 8 / 11; 9.0: Java 17 / 21) |
+| Build | Apache Ant 1.10+, JDK 11, 17 or 21 (bytecode target is Java 8) |
 | Browser | Current Chrome / Edge / Firefox (the segmented chart selector uses CSS `:has()`) |
 
 The plugin ships its own Chart.js (`ui/js/vendor/chart.umd.min.js`); it does not
@@ -107,8 +138,14 @@ depend on IdentityIQ's Angular and needs no internet access.
 
 > **Important on 9.0:** all plugin REST resources are served by one shared
 > servlet. If *any* installed plugin still contains `javax.ws.rs` classes, that
-> servlet fails to start and **every** plugin's REST calls return 404. See
-> [Troubleshooting](#troubleshooting).
+> servlet fails to start and **every** plugin's REST calls return 404. That is
+> why the 8.5 zip declares `maxSystemVersion="8.9"`, and why the 9.0 zip
+> contains no `javax` classes. See [Troubleshooting](#troubleshooting).
+
+**Upgrading IdentityIQ from 8.5 to 9.0.** The `-iiq8` zip cannot run on 9.0.
+Before or as part of the IdentityIQ upgrade, note your plugin settings
+(**Configure** on the plugin card), uninstall the `-iiq8` plugin, then install
+the `-iiq9` zip of the same or a newer version and re-apply the settings.
 
 ---
 
@@ -116,8 +153,9 @@ depend on IdentityIQ's Angular and needs no internet access.
 
 1. Build the zip (see [Building from source](#building-from-source)) or use a
    release zip.
-2. In IdentityIQ: **gear icon > Plugins > New**, upload
-   `IdentityTypeDashboard.<version>.zip`.
+2. In IdentityIQ: **gear icon > Plugins > New**, upload the zip for your
+   IdentityIQ version: `IdentityTypeDashboard.<version>-iiq9.zip` on 9.0+,
+   `IdentityTypeDashboard.<version>-iiq8.zip` on 8.5.
 3. On the plugin card click **Configure** and set the identity attribute
    (default `type`). Other settings can stay at their defaults.
 4. Give users the SPRight `ViewIdentityAttributeDashboard` (or the bundled
@@ -189,6 +227,13 @@ columns, add them to this setting.
 * The JavaScript client sends IdentityIQ's `X-XSRF-TOKEN` header, and all
   server-supplied values are HTML-escaped before they are rendered.
 * `/health` is intentionally open for monitoring.
+
+---
+
+## Reporting a vulnerability
+
+Please do **not** open a public GitHub issue for security problems. Report them
+privately to SailPoint as described in [SECURITY.md](SECURITY.md).
 
 ---
 
@@ -285,29 +330,49 @@ cache.
 
 ## Building from source
 
-Prerequisites: Apache Ant 1.10+, a JDK, and an exploded IdentityIQ 9.0 webapp on
-disk (compile-time classpath).
+Prerequisites: Apache Ant 1.10+, a JDK, and an exploded IdentityIQ webapp on
+disk for each build you want (compile-time classpath only, nothing from it is
+packaged):
+
+| Property | Points at | Used by |
+|---|---|---|
+| `iiq.home` | an IdentityIQ **9.0** webapp | `ant package-iiq9` |
+| `iiq8.home` | an IdentityIQ **8.5** webapp | `ant package-iiq8` |
+
+Put them in `user.build.properties` (copy `user.build.properties.example`; the
+file is git-ignored) or pass them with `-D`.
 
 ```bash
-# one-time: point the build at your IdentityIQ install
-#   iiq.home=/path/to/identityiq
-# (put it in user.build.properties, or pass it on the command line)
-
-ant clean package -Diiq.home=/path/to/identityiq
+ant clean package-all     # both zips
+ant clean package-iiq9    # IdentityIQ 9.0+ only
+ant clean package-iiq8    # IdentityIQ 8.5 only
 ```
 
-Output: `build/IdentityTypeDashboard/dist/IdentityTypeDashboard.<version>.zip`.
+Output:
 
-* The version comes from `build.properties` (`version=`). Keep it equal to the
-  `version` attribute in `manifest.xml` when you release.
-* While iterating, append `-dev` (for example `1.0.5-dev`) so IdentityIQ accepts
-  re-installing the same version.
+```
+build/dist/IdentityTypeDashboard.<version>-iiq9.zip
+build/dist/IdentityTypeDashboard.<version>-iiq8.zip
+```
+
+How the two builds differ (everything else is identical):
+
+| | `package-iiq9` | `package-iiq8` |
+|---|---|---|
+| Java imports | `jakarta.ws.rs.*` (as in `src/`) | rewritten to `javax.ws.rs.*` while staging |
+| `ui/page.xhtml` namespaces | `jakarta.faces.*` (as in `ui/`) | rewritten to `http://java.sun.com/jsf/*` |
+| `manifest.xml` | `minSystemVersion="9.0"` | `minSystemVersion="8.5" maxSystemVersion="8.9"` |
+
+* The version comes only from `build.properties` (`version=`); the build writes
+  it into `manifest.xml` (`@VERSION@`). Do not zip the source `manifest.xml` by
+  hand.
+* While iterating, set `version=1.0.5-dev` in `user.build.properties` so
+  IdentityIQ accepts re-installing the same version. Release builds use the
+  plain number.
 * Java sources compile to Java 8 bytecode (`javac.source` / `javac.target`),
-  which runs fine on the Java 17/21 that IdentityIQ 9.0 uses.
-* `build/` and `dist/` are git-ignored.
-
-The 1.0.4 sources were compiled and packaged with this Ant build against an
-IdentityIQ 9.0 install (`BUILD SUCCESSFUL`).
+  which runs on both 8.5 and 9.0.
+* `build/` is git-ignored. Release zips are attached to GitHub releases, not
+  committed.
 
 ---
 
@@ -338,13 +403,20 @@ identity-type-dashboard-plugin/
 │       ├── charts.js                    Chart.js helpers (click-through, PNG)
 │       ├── dashboard.js                 dashboard controller
 │       ├── snippets/headerInject.js     navbar icon
-│       └── vendor/chart.umd.min.js      Chart.js (bundled)
-└── docs/screenshots/                    images used in this README
+│       └── vendor/
+│           ├── chart.umd.min.js         Chart.js 4.4.1 (bundled)
+│           └── LICENSE-chart.js.txt     Chart.js MIT licence
+├── docs/screenshots/                    images used in this README (synthetic data)
+└── SECURITY.md                          how to report a vulnerability
 ```
 
-`ui/css/styles.css` and `ui/css/fa-solid-900.*` (Font Awesome 6) are present in the
-repository but are not referenced by the plugin; IdentityIQ's own Font Awesome
-icons are used instead.
+### Third-party components
+
+| Component | Version | Licence | Location |
+|---|---|---|---|
+| Chart.js | 4.4.1 | MIT | `ui/js/vendor/chart.umd.min.js`, licence in `ui/js/vendor/LICENSE-chart.js.txt` |
+
+Icons come from IdentityIQ's own Font Awesome; the plugin ships no font files.
 
 ---
 
@@ -352,7 +424,7 @@ icons are used instead.
 
 | Symptom | Likely cause / fix |
 |---|---|
-| Dashboard loads, but charts and numbers never appear; REST calls return 404 (and redirect to the exception page) | On 9.0 one plugin with `javax.ws.rs` classes breaks the shared plugin REST servlet, so *every* plugin's REST returns 404. Check `tomcat*-stderr.log` for `Servlet.init() for servlet [JAX-RS Plugin REST Servlet] threw exception ... NoClassDefFoundError: javax/ws/rs/...`. Disable or replace the plugin that still uses `javax`, then restart. |
+| Dashboard loads, but charts and numbers never appear; REST calls return 404 (and redirect to the exception page) | On 9.0 one plugin with `javax.ws.rs` classes breaks the shared plugin REST servlet, so *every* plugin's REST returns 404. Check `tomcat*-stderr.log` for `Servlet.init() for servlet [JAX-RS Plugin REST Servlet] threw exception ... NoClassDefFoundError: javax/ws/rs/...`. Disable or replace the plugin that still uses `javax` (for this plugin: uninstall the `-iiq8` zip and install the `-iiq9` zip), then restart. |
 | HTTP 403 on REST calls / page not visible | The user does not hold the SPRight `ViewIdentityAttributeDashboard`. |
 | Navbar icon missing | The user lacks the right, or the browser has cached old JS. Hard-refresh (Ctrl+F5). |
 | "No data" / empty charts | The configured attribute is not populated. Check `GET /types`, and the `identityTypeAttribute` setting. |
@@ -360,7 +432,9 @@ icons are used instead.
 | Drill-down shows fewer columns than expected | `displayColumns` is empty, so only the default six columns are used. Set `displayColumns` in the plugin settings. |
 | Old styling after an upgrade | Browser cache. Ctrl+F5. |
 | Slow first load, fast afterwards | The first call fills the cache (default TTL 5 minutes). |
+| Install refused with a system-version error | You uploaded the zip for the other platform. Use `-iiq9` on 9.0+, `-iiq8` on 8.5. |
 | Build fails: `package sailpoint.* does not exist` or `jakarta.ws.rs does not exist` | `iiq.home` does not point at an exploded IdentityIQ 9.0 webapp. |
+| Build fails: `javax.ws.rs does not exist` (`package-iiq8`) | `iiq8.home` does not point at an exploded IdentityIQ 8.5 webapp. |
 
 ---
 
@@ -396,4 +470,4 @@ Bugs, enhancement requests and questions:
 ## License
 
 Provided as a reference implementation. Adapt to your organisation's licensing
-requirements before redistributing. See `LICENSE`.
+requirements before redistributing. See `LICENSE.txt`.

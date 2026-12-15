@@ -1,18 +1,30 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Identity Type Dashboard - Apache Ant build file.
+  Identity Attribute Dashboard - Apache Ant build file.
+
+  One source tree, two installable zips. The sources are written for
+  IdentityIQ 9.0 (Jakarta EE). The IdentityIQ 8.5 build is produced from the
+  same sources by rewriting jakarta.ws.rs -> javax.ws.rs and the Jakarta Faces
+  namespaces in ui/page.xhtml back to the JSF 2 ones while staging.
 
   Targets:
-    ant clean    - removes the build/ directory
-    ant package  - compiles, jars, and zips the plugin into
-                   build/IdentityTypeDashboard/dist/IdentityTypeDashboard.<version>.zip
-    ant test     - runs JUnit tests (requires junit on classpath)
+    ant clean         - removes the build/ directory
+    ant package-all   - builds both zips (needs iiq.home AND iiq8.home)
+    ant package-iiq9  - IdentityIQ 9.0+ zip  (jakarta.ws.rs, compiled against iiq.home)
+    ant package-iiq8  - IdentityIQ 8.5.x zip (javax.ws.rs,   compiled against iiq8.home)
+    ant package       - same as package-iiq9 (or pass -Diiq.major=8)
+    ant test          - runs JUnit tests (requires junit on classpath)
+
+  Output:
+    build/dist/IdentityTypeDashboard.<version>-iiq9.zip
+    build/dist/IdentityTypeDashboard.<version>-iiq8.zip
 
   Build properties:
-    Edit build.properties to set iiq.home, jdk.home, pluginName, and version.
-    For developer overrides, create user.build.properties (gitignored).
+    Edit build.properties to set iiq.home, iiq8.home, pluginName, and version.
+    For developer overrides, create user.build.properties (gitignored); see
+    user.build.properties.example.
 -->
-<project name="Identity Type Dashboard Plugin" default="package" basedir=".">
+<project name="Identity Attribute Dashboard Plugin" default="package" basedir=".">
 
     <!-- ================================================================ -->
     <!-- Properties: user.build.properties (optional, gitignored) takes   -->
@@ -20,24 +32,60 @@
     <!-- ================================================================ -->
     <property file="user.build.properties"/>
     <property file="build.properties"/>
+    <property name="iiq.major" value="9"/>
+
+    <!-- ================================================================ -->
+    <!-- Platform switches. Everything that differs between the 8.5 and   -->
+    <!-- 9.0 builds is decided here.                                       -->
+    <!-- ================================================================ -->
+    <fail message="iiq.major must be 8 or 9 (got '${iiq.major}')">
+        <condition>
+            <not><or>
+                <equals arg1="${iiq.major}" arg2="8"/>
+                <equals arg1="${iiq.major}" arg2="9"/>
+            </or></not>
+        </condition>
+    </fail>
+    <condition property="is.iiq8">
+        <equals arg1="${iiq.major}" arg2="8"/>
+    </condition>
+    <condition property="iiq.compile.home" value="${iiq8.home}" else="${iiq.home}">
+        <isset property="is.iiq8"/>
+    </condition>
+    <!-- 8.5 zip installs on 8.5 up to, not including, 9.0. IdentityIQ compares
+         against its base version (e.g. "8.5"), so every 8.5 patch level passes. -->
+    <condition property="min.system.version" value="8.5" else="9.0">
+        <isset property="is.iiq8"/>
+    </condition>
+    <condition property="max.system.version.attr" value=' maxSystemVersion="8.9"' else="">
+        <isset property="is.iiq8"/>
+    </condition>
+    <condition property="ws.rs.pkg" value="javax.ws.rs" else="jakarta.ws.rs">
+        <isset property="is.iiq8"/>
+    </condition>
+    <condition property="jsf.ns.prefix" value="http://java.sun.com/jsf/" else="jakarta.faces.">
+        <isset property="is.iiq8"/>
+    </condition>
 
     <property name="buildPlugins"    location="build"/>
     <property name="pluginBase"      location="."/>
     <property name="pluginSrc"       location="${pluginBase}/src"/>
     <property name="pluginTest"      location="${pluginBase}/test"/>
-    <property name="pluginBuild"     location="${buildPlugins}/${pluginName}"/>
+    <property name="pluginBuild"     location="${buildPlugins}/${pluginName}-iiq${iiq.major}"/>
+    <property name="pluginStagedSrc" location="${pluginBuild}/src"/>
     <property name="pluginLib"       location="${pluginBuild}/lib"/>
     <property name="pluginClasses"   location="${pluginBuild}/classes"/>
     <property name="pluginTestClasses" location="${pluginBuild}/test-classes"/>
     <property name="pluginContents"  location="${pluginBuild}/contents"/>
-    <property name="pluginDist"      location="${pluginBuild}/dist"/>
+    <property name="pluginDist"      location="${buildPlugins}/dist"/>
+    <property name="pluginZip"       location="${pluginDist}/${pluginName}.${version}-iiq${iiq.major}.zip"/>
 
     <!-- ================================================================ -->
     <!-- Classpath for compiling against the IdentityIQ runtime.          -->
     <!-- ================================================================ -->
     <path id="iiq.classpath">
-        <pathelement path="${iiq.home}/WEB-INF/classes"/>
-        <fileset dir="${iiq.home}/WEB-INF/lib">
+        <pathelement path="${iiq.compile.home}/WEB-INF/classes"/>
+        <fileset dir="${iiq.compile.home}/WEB-INF/lib" erroronmissingdir="false">
             <include name="**/*.jar"/>
         </fileset>
         <fileset dir="${pluginBase}/lib" erroronmissingdir="false">
@@ -63,8 +111,13 @@
     <!-- init: create build directory layout                              -->
     <!-- ================================================================ -->
     <target name="init">
-        <echo message="Building plugin '${pluginName}' version ${version}"/>
-        <echo message="Using iiq.home  = ${iiq.home}"/>
+        <echo message="Building plugin '${pluginName}' version ${version} for IdentityIQ ${min.system.version}"/>
+        <echo message="Using IdentityIQ webapp = ${iiq.compile.home}"/>
+        <available file="${iiq.compile.home}/WEB-INF/lib" type="dir" property="iiq.compile.home.ok"/>
+        <fail unless="iiq.compile.home.ok"
+              message="${iiq.compile.home}/WEB-INF/lib not found. Set iiq.home (9.0) / iiq8.home (8.5) in user.build.properties."/>
+        <delete dir="${pluginBuild}"/>
+        <mkdir dir="${pluginStagedSrc}"/>
         <mkdir dir="${pluginClasses}"/>
         <mkdir dir="${pluginLib}"/>
         <mkdir dir="${pluginContents}"/>
@@ -72,11 +125,43 @@
     </target>
 
     <!-- ================================================================ -->
-    <!-- compile: javac main sources                                      -->
+    <!-- stage: copy sources/UI, applying the platform rewrites           -->
     <!-- ================================================================ -->
-    <target name="compile" depends="init" description="Compile plugin Java sources">
-        <echo message="Compiling Java sources (target ${javac.target})"/>
-        <javac srcdir="${pluginSrc}"
+    <target name="stage" depends="init">
+        <copy todir="${pluginStagedSrc}" encoding="UTF-8">
+            <fileset dir="${pluginSrc}" includes="**/*.java"/>
+            <filterchain>
+                <replacestring from="jakarta.ws.rs" to="${ws.rs.pkg}"/>
+            </filterchain>
+        </copy>
+        <copy todir="${pluginContents}" encoding="UTF-8">
+            <fileset dir="${pluginBase}" includes="manifest.xml, ui/page.xhtml"/>
+            <filterchain>
+                <replacestring from="&quot;jakarta.faces." to="&quot;${jsf.ns.prefix}"/>
+                <replacetokens>
+                    <token key="VERSION" value="${version}"/>
+                    <token key="MIN_SYSTEM_VERSION" value="${min.system.version}"/>
+                    <token key="MAX_SYSTEM_VERSION_ATTR" value="${max.system.version.attr}"/>
+                </replacetokens>
+            </filterchain>
+        </copy>
+        <copy todir="${pluginContents}">
+            <fileset dir="${pluginBase}">
+                <include name="db/**"/>
+                <include name="import/**"/>
+                <include name="ui/**"/>
+                <include name="lib/*.jar"/>
+                <exclude name="ui/page.xhtml"/>
+            </fileset>
+        </copy>
+    </target>
+
+    <!-- ================================================================ -->
+    <!-- compile: javac staged sources                                    -->
+    <!-- ================================================================ -->
+    <target name="compile" depends="stage" description="Compile plugin Java sources">
+        <echo message="Compiling Java sources (target ${javac.target}, ${ws.rs.pkg})"/>
+        <javac srcdir="${pluginStagedSrc}"
                destdir="${pluginClasses}"
                includeantruntime="false"
                source="${javac.source}"
@@ -101,7 +186,7 @@
             <manifest>
                 <attribute name="Plugin-Name"    value="${pluginName}"/>
                 <attribute name="Plugin-Version" value="${version}"/>
-                <attribute name="Built-By"       value="${user.name}"/>
+                <attribute name="IdentityIQ-Min-Version" value="${min.system.version}"/>
             </manifest>
         </jar>
     </target>
@@ -109,37 +194,30 @@
     <!-- ================================================================ -->
     <!-- package: build the final installable plugin zip                  -->
     <!-- ================================================================ -->
-    <target name="package" depends="jar" description="Build the installable plugin zip">
-
-        <!-- Stage the plugin contents -->
-        <copy todir="${pluginContents}">
-            <fileset dir="${pluginBase}">
-                <include name="manifest.xml"/>
-                <include name="db/**"/>
-                <include name="import/**"/>
-                <include name="ui/**"/>
-                <include name="lib/*.jar"/>
-            </fileset>
-            <!-- Drop in the freshly-jarred plugin classes -->
-            <fileset dir="${pluginBuild}">
-                <include name="lib/*.jar"/>
-            </fileset>
-        </copy>
-
-        <!-- Zip it up -->
-        <zip destfile="${pluginDist}/${pluginName}.${version}.zip"
-             basedir="${pluginContents}"
-             encoding="UTF-8"/>
+    <target name="package" depends="jar" description="Build one zip (-Diiq.major=8|9, default 9)">
+        <copy todir="${pluginContents}/lib" file="${pluginLib}/${pluginName}.jar"/>
+        <zip destfile="${pluginZip}" basedir="${pluginContents}" encoding="UTF-8"/>
 
         <echo message="-------------------------------------------------"/>
-        <echo message="Plugin packaged:"/>
-        <echo message="  ${pluginDist}/${pluginName}.${version}.zip"/>
+        <echo message="Plugin packaged for IdentityIQ ${min.system.version}:"/>
+        <echo message="  ${pluginZip}"/>
         <echo message="-------------------------------------------------"/>
         <echo message="Install via SailPoint UI:"/>
         <echo message="  gear icon &gt; Plugins &gt; New &gt; drag the zip"/>
         <echo message="Or via console:"/>
-        <echo message="  iiq console &gt; plugin install -file ${pluginDist}/${pluginName}.${version}.zip"/>
+        <echo message="  iiq console &gt; plugin install ${pluginZip}"/>
     </target>
+
+    <target name="package-iiq9" description="Build the IdentityIQ 9.0+ (jakarta) zip">
+        <antcall target="package" inheritAll="false"><param name="iiq.major" value="9"/></antcall>
+    </target>
+
+    <target name="package-iiq8" description="Build the IdentityIQ 8.5 (javax) zip">
+        <antcall target="package" inheritAll="false"><param name="iiq.major" value="8"/></antcall>
+    </target>
+
+    <target name="package-all" depends="package-iiq9, package-iiq8"
+            description="Build both the IdentityIQ 9.0 and 8.5 zips"/>
 
     <!-- ================================================================ -->
     <!-- test: compile and run JUnit tests (optional)                     -->

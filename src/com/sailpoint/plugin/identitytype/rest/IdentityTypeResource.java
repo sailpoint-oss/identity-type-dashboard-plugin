@@ -12,15 +12,15 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
-import javax.ws.rs.GET;
-import javax.ws.rs.POST;
-import javax.ws.rs.Path;
-import javax.ws.rs.PathParam;
-import javax.ws.rs.Produces;
-import javax.ws.rs.QueryParam;
-import javax.ws.rs.core.MediaType;
-import javax.ws.rs.core.Response;
-import javax.ws.rs.core.StreamingOutput;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.StreamingOutput;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -222,14 +222,23 @@ public class IdentityTypeResource extends BasePluginResource {
         final int maxRows = getSettingIntSafe(SETTING_MAX_EXPORT_ROWS, 50000);
         final Filter combined = combineTypeAndStatus(attrName, type, statusFilter);
 
-        // Parse columns from comma-separated string, restricted to the configured allowlist
+        // Parse columns from comma-separated string and restrict to the
+        // admin-configured allowlist so a caller cannot request arbitrary
+        // identity attributes beyond what the dashboard is configured to show.
         final List<String> requestedColumns = parseColumnsParam(columnsParam);
-        final List<String> exportColumns = restrictToAllowedColumns(requestedColumns, getConfiguredDisplayColumns());
+        final List<String> allowedColumns = getConfiguredDisplayColumns();
+        final List<String> exportColumns = restrictToAllowlist(requestedColumns, allowedColumns);
 
         StreamingOutput stream = new StreamingOutput() {
             public void write(java.io.OutputStream out) throws java.io.IOException {
                 try {
-                    CsvExporter.streamIdentities(getContext(), combined, attrName, maxRows, out, exportColumns);
+                    // Pass the selected columns to CsvExporter if provided
+                    if (exportColumns != null && !exportColumns.isEmpty()) {
+                        CsvExporter.streamIdentities(getContext(), combined, attrName, maxRows, out, exportColumns);
+                    } else {
+                        // Fallback to default behavior if no columns specified
+                        CsvExporter.streamIdentities(getContext(), combined, attrName, maxRows, out);
+                    }
                 } catch (GeneralException ge) {
                     throw new java.io.IOException(ge);
                 }
@@ -335,8 +344,9 @@ public class IdentityTypeResource extends BasePluginResource {
     }
 
     /**
-     * Get configured display columns, defaulting to available attributes if not
-     * set.
+     * Get configured display columns, defaulting to the small set documented
+     * in manifest.xml (name, displayName, email, status, department, manager)
+     * if not set.
      */
     private List<String> getConfiguredDisplayColumns() {
         String setting = getSettingStringSafe(SETTING_DISPLAY_COLUMNS, "");
@@ -352,7 +362,10 @@ public class IdentityTypeResource extends BasePluginResource {
             }
         }
 
-        // If no custom columns configured, use the documented small default set
+        // If no custom columns are configured, use the small default set
+        // documented in manifest.xml. Auto-populating every available
+        // attribute here would let the display (and export) surface data
+        // the admin never explicitly approved.
         if (cols.isEmpty()) {
             cols.add("name");
             cols.add("displayName");
@@ -365,18 +378,23 @@ public class IdentityTypeResource extends BasePluginResource {
         return cols;
     }
 
-    /** Intersect caller-requested export columns with the admin-configured allowlist. */
-    private List<String> restrictToAllowedColumns(List<String> requested, List<String> allowed) {
+    /**
+     * Restrict a caller-requested column list to the admin-configured
+     * allowlist (displayColumns / defaults), preserving the caller's
+     * requested order. Falls back to the full allowlist when the caller did
+     * not request specific columns.
+     */
+    private List<String> restrictToAllowlist(List<String> requested, List<String> allowed) {
         if (requested == null || requested.isEmpty()) {
             return allowed;
         }
-        List<String> filtered = new ArrayList<String>();
+        List<String> result = new ArrayList<String>();
         for (String col : requested) {
             if (allowed.contains(col)) {
-                filtered.add(col);
+                result.add(col);
             }
         }
-        return filtered.isEmpty() ? allowed : filtered;
+        return result.isEmpty() ? allowed : result;
     }
 
     /** Builds the per-type distribution by iterating distinct values. */
