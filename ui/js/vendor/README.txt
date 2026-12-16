@@ -10,3 +10,5 @@ If your IIQ environment allows CDN loading, you can instead remove that
 <h:outputScript> tag and add a plain <script src="https://cdn.jsdelivr.net/..."/>
 tag. Bundling it locally is preferred for air-gapped deployments and for
 deterministic builds.
+
+License: MIT. See LICENSE-chart.js.txt in this folder; keep it with the bundle.

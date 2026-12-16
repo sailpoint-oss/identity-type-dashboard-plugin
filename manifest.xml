@@ -7,8 +7,14 @@
   custom Identity attribute (e.g. "type", "category", "employeeType").
 
   Full page available at: /identityiq/plugins/pluginPage.jsf?pn=IdentityTypeDashboard
+
+  version, minSystemVersion and maxSystemVersion on the Plugin element below are
+  placeholders filled in by build.xml, so do not zip this file by hand:
+    version          <- "version" in build.properties
+    minSystemVersion <- 9.0 (ant package-iiq9) or 8.5 (ant package-iiq8)
+    maxSystemVersion <- not set (iiq9) or 8.9 (iiq8)
 -->
-<Plugin certificationLevel="None" displayName="Identity Attribute Dashboard" minSystemVersion="8.0" name="IdentityTypeDashboard" version="1.0.2">
+<Plugin certificationLevel="None" displayName="Identity Attribute Dashboard" minSystemVersion="@MIN_SYSTEM_VERSION@"@MAX_SYSTEM_VERSION_ATTR@ name="IdentityTypeDashboard" version="@VERSION@">
 
   <Attributes>
     <Map>

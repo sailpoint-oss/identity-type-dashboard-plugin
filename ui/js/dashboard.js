@@ -1,5 +1,5 @@
 /*
- * Identity Type Dashboard - main controller (WITH DARK MODE + MULTI-CHART).
+ * Identity Attribute Dashboard - main controller (dark mode, multi-chart, drill-down).
  *
  * Renders the dashboard into #idt-app and wires up all interactions.
  *
@@ -51,7 +51,11 @@
         availableAttributes: [],
         statsTableData: [],
         statsTablePage: 1,
-        statsTablePageSize: 10
+        statsTablePageSize: 10,
+        lastLoaded: null,
+        drillIdentities: [],
+        drillSearch: '',
+        drillSort: { col: null, asc: true }
     };
 
     /**
@@ -109,7 +113,8 @@
         safeSetPref(THEME_KEY, theme);
         var btn = document.getElementById('idt-theme-btn');
         if (btn) {
-            btn.innerHTML = theme === 'dark' ? '☀️' : '🌙';
+            btn.innerHTML = theme === 'dark' ? '<i class="fa fa-sun-o" aria-hidden="true"></i>' : '<i class="fa fa-moon-o" aria-hidden="true"></i>';
+            btn.setAttribute('aria-label', theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
             btn.setAttribute('title', theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
         }
     }
@@ -118,29 +123,35 @@
         var current = document.documentElement.getAttribute('data-theme') || 'light';
         var next = current === 'dark' ? 'light' : 'dark';
         applyTheme(next);
-        // Re-render charts so they pick up new theme colors
+        // Re-render the type dots (the navy one is swapped for a lighter blue in dark mode) and the charts
+        if (state.statsTableData && state.statsTableData.length) renderStatsTablePage();
         if (state.distribution) {
-            charts.renderDistribution('idt-chart-dist', state.distribution, state.distChartType);
-            charts.renderStatus('idt-chart-status', state.distribution, state.statusChartType);
+            charts.renderDistribution('idt-chart-dist', state.distribution, state.distChartType, onChartSelect);
+            charts.renderStatus('idt-chart-status', state.distribution, state.statusChartType, onChartSelect);
         }
     }
 
     /* ---------------- bootstrap ---------------- */
 
     function start() {
+        console.log('Dashboard start() called');
         // Apply saved theme before rendering
         applyTheme(safeGetPref(THEME_KEY, 'light'));
 
         var app = document.getElementById('idt-app');
+        console.log('App element found:', app);
         if (!app) {
             console.error('ERROR: idt-app element not found!');
             return;
         }
+        console.log('Calling renderShell...');
         renderShell(app);
+        console.log('Calling loadAll...');
         loadAll();
     }
 
     function renderShell(app) {
+        console.log('renderShell called, clearing app element');
         app.innerHTML = ''
             + '<div class="idt-header">'
             + '<div>'
@@ -148,14 +159,14 @@
             + '<p class="idt-subtitle" id="idt-attr-label">Loading configuration...</p>'
             + '</div>'
             + '<div class="idt-actions">'
-            + '<button class="idt-theme-toggle" id="idt-theme-btn" title="Toggle theme">🌙</button>'
-            + '<button class="idt-btn" id="idt-refresh">Refresh</button>'
+            + '<button class="idt-icon-btn idt-theme-toggle" id="idt-theme-btn" title="Toggle theme" aria-label="Toggle theme"><i class="fa fa-moon-o" aria-hidden="true"></i></button>'
+            + '<button class="idt-btn idt-btn-primary" id="idt-refresh"><i class="fa fa-refresh" aria-hidden="true"></i> Refresh</button>'
             + '</div>'
             + '</div>'
             + '<div class="idt-cards" id="idt-cards"></div>'
             + '<div class="idt-charts">'
             + '<div class="idt-chart-card">'
-            + '<h3 id="idt-dist-header">Distribution by Attribute</h3>'
+            + chartHead('idt-dist-header', 'Distribution by Attribute', 'idt-chart-dist', 'distribution')
             + '<div class="idt-canvas-wrap">'
             + '<div class="idt-chart-selector" id="idt-dist-selector">'
             + '<label><input type="radio" name="distChart" value="doughnut" /> Donut</label>'
@@ -166,7 +177,7 @@
             + '</div>'
             + '</div>'
             + '<div class="idt-chart-card">'
-            + '<h3 id="idt-status-header">Active vs inactive by Attribute</h3>'
+            + chartHead('idt-status-header', 'Active vs inactive by Attribute', 'idt-chart-status', 'active-vs-inactive')
             + '<div class="idt-canvas-wrap">'
             + '<div class="idt-chart-selector" id="idt-status-selector">'
             + '<label><input type="radio" name="statusChart" value="bar" /> Column</label>'
@@ -181,15 +192,15 @@
             + '</div>'
             + '<div class="idt-card">'
             + '<div class="idt-card-header"><h3 id="idt-stats-header">Identity Attribute statistics</h3>'
-            + '<span class="idt-hint">Click a row to drill down</span></div>'
-            + '<table class="idt-table" id="idt-stats-table">'
+            + '<span class="idt-hint">Click a row, chart slice or bar to drill down</span></div>'
+            + '<div class="idt-table-wrapper"><table class="idt-table" id="idt-stats-table">'
             + '<thead><tr>'
             + '<th>Type</th><th class="idt-num">Total</th>'
             + '<th class="idt-stats-header">Active / Inactive</th>'
             + '<th></th>'
             + '</tr></thead>'
             + '<tbody><tr><td colspan="4" class="idt-empty">Loading...</td></tr></tbody>'
-            + '</table>'
+            + '</table></div>'
             + '<div class="idt-pagination" id="idt-stats-pagination"></div>'
             + '</div>'
             + '<div id="idt-drilldown"></div>';
@@ -199,6 +210,14 @@
             api.refresh().then(loadAll).catch(showError);
         });
         document.getElementById('idt-theme-btn').addEventListener('click', toggleTheme);
+        var downloadBtns = document.querySelectorAll('.idt-chart-download');
+        for (var d = 0; d < downloadBtns.length; d++) {
+            downloadBtns[d].addEventListener('click', function (e) {
+                var btn = e.currentTarget;
+                charts.downloadPng(btn.getAttribute('data-canvas'),
+                    'identity-' + (state.attributeName || 'type') + '-' + btn.getAttribute('data-name') + '.png');
+            });
+        }
 
         // Apply theme button icon now that DOM exists
         applyTheme(safeGetPref(THEME_KEY, 'light'));
@@ -214,7 +233,7 @@
                 state.distChartType = e.target.value;
                 safeSetPref(DIST_CHART_KEY, state.distChartType);
                 if (state.distribution) {
-                    charts.renderDistribution('idt-chart-dist', state.distribution, state.distChartType);
+                    charts.renderDistribution('idt-chart-dist', state.distribution, state.distChartType, onChartSelect);
                 }
             });
         }
@@ -224,10 +243,28 @@
                 state.statusChartType = e.target.value;
                 safeSetPref(STATUS_CHART_KEY, state.statusChartType);
                 if (state.distribution) {
-                    charts.renderStatus('idt-chart-status', state.distribution, state.statusChartType);
+                    charts.renderStatus('idt-chart-status', state.distribution, state.statusChartType, onChartSelect);
                 }
             });
         }
+        console.log('renderShell complete - all event listeners attached');
+    }
+
+    function chartHead(headerId, title, canvasId, name) {
+        return '<div class="idt-chart-head">'
+            + '<h3 id="' + headerId + '">' + title + '</h3>'
+            + '<button type="button" class="idt-icon-btn idt-chart-download" data-canvas="' + canvasId + '" data-name="' + name + '"'
+            + ' title="Download as PNG" aria-label="Download chart as PNG"><i class="fa fa-download" aria-hidden="true"></i></button>'
+            + '</div>';
+    }
+
+    // A click on a chart slice / bar opens the drill-down for that type (and status, for the Active / Inactive bars)
+    function onChartSelect(type, status) {
+        if (!type) return;
+        state.selectedType = type;
+        state.page = 1;
+        state.statusFilter = status || null;
+        loadDrilldown();
     }
 
     function setRadioValue(name, value) {
@@ -248,14 +285,17 @@
         showLoadingCards();
         return Promise.all([api.getSummary(), api.getDistribution(), api.getConfig()])
             .then(function (results) {
+                console.log('API responses loaded:', results);
                 state.summary = results[0];
                 state.distribution = results[1];
                 var cfg = results[2];
                 state.pageSize = cfg.pageSize || 50;
                 state.attributeName = cfg.identityTypeAttribute || 'type';
+                state.lastLoaded = new Date();
                 state.displayColumns = cfg.displayColumns || [];
                 state.availableAttributes = cfg.availableAttributes || [];
 
+                console.log('State updated:', state);
 
                 updateAttributeLabel(state.attributeName);
                 updateChartHeaders(state.attributeName);
@@ -263,13 +303,13 @@
                 renderStatsTable(state.distribution);
 
                 try {
-                    charts.renderDistribution('idt-chart-dist', state.distribution, state.distChartType);
+                    charts.renderDistribution('idt-chart-dist', state.distribution, state.distChartType, onChartSelect);
                 } catch (e) {
                     console.error('Error rendering distribution chart:', e);
                 }
 
                 try {
-                    charts.renderStatus('idt-chart-status', state.distribution, state.statusChartType);
+                    charts.renderStatus('idt-chart-status', state.distribution, state.statusChartType, onChartSelect);
                 } catch (e) {
                     console.error('Error rendering status chart:', e);
                 }
@@ -285,7 +325,14 @@
     function updateAttributeLabel(attr) {
         var el = document.getElementById('idt-attr-label');
         if (!el) return;
-        el.textContent = 'Categorising by identity attribute: ' + (attr || 'type');
+        var text = 'Categorising by identity attribute: ' + (attr || 'type');
+        if (state.lastLoaded) {
+            var d = state.lastLoaded;
+            var hh = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+            text += '  \u00b7  Updated ' + hh;
+        }
+        el.textContent = text;
+        el.title = 'Data is cached on the server for a few minutes. Use Refresh to reload it.';
     }
 
     function updateChartHeaders(attr) {
@@ -309,18 +356,31 @@
     function renderCards(s) {
         var c = document.getElementById('idt-cards');
         if (!c) return;
+        var total = s.totalIdentities || 0;
+        function pct(n) {
+            return total > 0 ? (n / total * 100).toFixed(1) + '% of all identities' : '';
+        }
+        var typeCount = (s.distributionByType || []).length;
+        var classified = (s.distributionByType || []).reduce(function (sum, r) { return sum + (r.totalCount || 0); }, 0);
+        var unclassified = Math.max(0, total - classified);
         c.innerHTML =
-            card('Total identities', s.totalIdentities, 'idt-c-neutral')
-            + card('Active', s.activeIdentities, 'idt-c-green')
-            + card('Inactive', s.inactiveIdentities, 'idt-c-red')
-            + card('Identity types', (s.distributionByType || []).length, 'idt-c-purple');
+            card('Total identities', s.totalIdentities, 'idt-c-neutral', 'fa-users', 'All identities')
+            + card('Active', s.activeIdentities, 'idt-c-green', 'fa-check-circle', pct(s.activeIdentities || 0))
+            + card('Inactive', s.inactiveIdentities, 'idt-c-red', 'fa-ban', pct(s.inactiveIdentities || 0))
+            + card('Identity types', typeCount, 'idt-c-purple', 'fa-tags', 'Grouped by ' + (state.attributeName || 'type'))
+            + (unclassified > 0
+                ? card('No ' + (state.attributeName || 'type') + ' value', unclassified, 'idt-c-muted', 'fa-question-circle',
+                       'Not counted in the charts below (' + (total > 0 ? (unclassified / total * 100).toFixed(1) : 0) + '%)')
+                : '');
     }
 
-    function card(label, value, cls) {
+    function card(label, value, cls, icon, caption) {
         return ''
             + '<div class="idt-card idt-card-stat ' + cls + '">'
             + '<div class="idt-stat-label">' + esc(label) + '</div>'
             + '<div class="idt-stat-value">' + fmt(value) + '</div>'
+            + (caption ? '<div class="idt-stat-caption">' + esc(caption) + '</div>' : '')
+            + '<div class="idt-stat-icon" aria-hidden="true"><i class="fa ' + icon + '"></i></div>'
             + '</div>';
     }
 
@@ -354,31 +414,29 @@
         }
         
         var html = '';
-        pageData.forEach(function (r) {
-            var totalCount = r.totalCount || 1; // Prevent division by zero
+        pageData.forEach(function (r, i) {
             var activePercentage = r.activePercentage || 0;
             var inactivePercentage = 100 - activePercentage;
-            
-            // Create stacked bar chart visualization
+            var color = charts.color ? charts.color(startIdx + i) : '#172a45';
+
+            // Slim stacked bar + readable label
             var barHtml = ''
-                + '<div class="idt-bar-container">'
+                + '<div class="idt-bar-container" role="img" aria-label="' + activePercentage.toFixed(0) + '% active">'
                 + '<div class="idt-bar-active" style="width: ' + activePercentage + '%;" '
-                + 'title="' + fmt(r.activeCount) + ' Active (' + activePercentage.toFixed(1) + '%)">'
-                + (activePercentage >= 15 ? activePercentage.toFixed(0) + '%' : '')
-                + '</div>'
+                + 'title="' + fmt(r.activeCount) + ' Active (' + activePercentage.toFixed(1) + '%)"></div>'
                 + '<div class="idt-bar-inactive" style="width: ' + inactivePercentage + '%;" '
-                + 'title="' + fmt(r.inactiveCount) + ' Inactive (' + inactivePercentage.toFixed(1) + '%)">'
-                + (inactivePercentage >= 15 ? inactivePercentage.toFixed(0) + '%' : '')
+                + 'title="' + fmt(r.inactiveCount) + ' Inactive (' + inactivePercentage.toFixed(1) + '%)"></div>'
                 + '</div>'
-                + '</div>'
-                + '<span class="idt-bar-label">' + fmt(r.activeCount) + ' / ' + fmt(r.inactiveCount) + '</span>';
-            
+                + '<span class="idt-bar-label"><b>' + activePercentage.toFixed(0) + '% active</b>'
+                + '<span class="idt-bar-sep">|</span>' + fmt(r.activeCount) + ' active'
+                + '<span class="idt-bar-sep">|</span>' + fmt(r.inactiveCount) + ' inactive</span>';
+
             html += ''
-                + '<tr data-type="' + esc(r.identityType) + '" class="idt-row-click">'
-                + '<td>' + esc(r.identityType) + '</td>'
+                + '<tr data-type="' + esc(r.identityType) + '" class="idt-row-click" tabindex="0">'
+                + '<td><span class="idt-type-cell"><span class="idt-dot" style="background:' + color + '"></span>' + esc(r.identityType) + '</span></td>'
                 + '<td class="idt-num">' + fmt(r.totalCount) + '</td>'
                 + '<td class="idt-stats-bar">' + barHtml + '</td>'
-                + '<td class="idt-num"><span class="idt-link">View</span></td>'
+                + '<td class="idt-num"><span class="idt-link">View <i class="fa fa-chevron-right" aria-hidden="true"></i></span></td>'
                 + '</tr>';
         });
         tbody.innerHTML = html;
@@ -387,6 +445,12 @@
             tr.addEventListener('click', function () {
                 var type = tr.getAttribute('data-type');
                 selectType(type);
+            });
+            tr.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    selectType(tr.getAttribute('data-type'));
+                }
             });
         });
         
@@ -460,18 +524,14 @@
         var d = document.getElementById('idt-drilldown');
 
         // Build table header based on ALL display columns (hidden ones included)
-        var headerHtml = '<tr>';
-        state.displayColumns.forEach(function (col, idx) {
-            var hidden = state.visibleColumns.indexOf(col) < 0 ? ' style="display:none"' : '';
-            headerHtml += '<th data-col-idx="' + idx + '"' + hidden + '>' + esc(formatColumnName(col)) + '</th>';
-        });
-        headerHtml += '</tr>';
+        var headerHtml = buildDrillHeader();
 
         d.innerHTML =
             '<div class="idt-card idt-drill" id="idt-drill-card">'
             + '<div class="idt-card-header">'
             + '<h3>Drill-down: <span class="idt-c-blue-text">' + esc(t) + '</span></h3>'
             + '<div class="idt-drill-actions">'
+            + '<input type="search" id="idt-drill-search" class="idt-search" placeholder="Search this page" aria-label="Search this page" />'
             + '<select id="idt-status-filter">'
             + '<option value="">All</option>'
             + '<option value="active">Active only</option>'
@@ -482,8 +542,8 @@
             + '<option value="50">50 per page</option>'
             + '<option value="100">100 per page</option>'
             + '</select>'
-            + '<button class="idt-btn idt-btn-small" id="idt-columns-btn" title="Select columns to display">📋 Columns</button>'
-            + '<a class="idt-btn idt-btn-small" id="idt-export" href="#">Export CSV</a>'
+            + '<button class="idt-btn idt-btn-small" id="idt-columns-btn" title="Select columns to display"><i class="fa fa-columns" aria-hidden="true"></i> Columns</button>'
+            + '<a class="idt-btn idt-btn-small idt-btn-primary" id="idt-export" href="#"><i class="fa fa-download" aria-hidden="true"></i> Export CSV</a>'
             + '</div>'
             + '</div>'
             + '<div id="idt-columns-selector" class="idt-columns-selector" style="display:none;"></div>'
@@ -521,6 +581,34 @@
 
         // Set the dropdown to current drilldown page size
         document.getElementById('idt-pagesize-filter').value = state.drilldownPageSize;
+        document.getElementById('idt-status-filter').value = state.statusFilter || '';
+
+        // Search / sort work on the page that is currently loaded
+        state.drillSearch = '';
+        state.drillSort = { col: null, asc: true };
+        document.getElementById('idt-drill-search').addEventListener('input', function (e) {
+            state.drillSearch = e.target.value;
+            renderDrillRows();
+        });
+        var drillHead = document.querySelector('#idt-drill-card thead');
+        function sortDrill(th) {
+            if (!th) return;
+            var col = th.getAttribute('data-col');
+            if (state.drillSort.col === col) {
+                state.drillSort.asc = !state.drillSort.asc;
+            } else {
+                state.drillSort = { col: col, asc: true };
+            }
+            rebuildTableHeader();
+            renderDrillRows();
+        }
+        drillHead.addEventListener('click', function (e) { sortDrill(e.target.closest('th[data-col]')); });
+        drillHead.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                sortDrill(e.target.closest('th[data-col]'));
+            }
+        });
 
         renderColumnSelector();
         fetchPage();
@@ -569,18 +657,28 @@
             newVisible.push(cb.value);
         });
 
+        console.log('Column update:', {
+            displayColumns: state.displayColumns,
+            newVisible: newVisible,
+            allCheckboxes: selector.querySelectorAll('input[type="checkbox"]').length,
+            checkedCheckboxes: checkboxes.length
+        });
+
         if (newVisible.length === 0) {
             alert('Please select at least one column to display');
             return;
         }
 
         state.visibleColumns = newVisible;
+        console.log('Updated state.visibleColumns to:', state.visibleColumns);
 
         // Update header visibility
         var headers = document.querySelectorAll('thead th[data-col-idx]');
+        console.log('Found', headers.length, 'headers');
         headers.forEach(function (th) {
             var colIdx = parseInt(th.getAttribute('data-col-idx'), 10);
             var col = state.displayColumns[colIdx];
+            console.log('Header col:', col, 'colIdx:', colIdx, 'visible?:', state.visibleColumns.indexOf(col) >= 0);
             if (state.visibleColumns.indexOf(col) >= 0) {
                 th.style.display = '';
             } else {
@@ -590,6 +688,7 @@
 
         // Update body cell visibility
         var cells = document.querySelectorAll('tbody td[data-col-idx]');
+        console.log('Found', cells.length, 'cells');
         cells.forEach(function (td) {
             var colIdx = parseInt(td.getAttribute('data-col-idx'), 10);
             var col = state.displayColumns[colIdx];
@@ -599,6 +698,7 @@
                 td.style.display = 'none';
             }
         });
+        console.log('Column visibility update complete');
     }
 
     function fetchPage() {
@@ -612,7 +712,8 @@
         if (sum) {
             sum.innerHTML = ''
                 + '<span><b>' + fmt(list.totalCount) + '</b> total</span>'
-                + '<span>Page <b>' + list.pageNumber + '</b> of <b>' + list.totalPages + '</b></span>';
+                + '<span>Page <b>' + list.pageNumber + '</b> of <b>' + list.totalPages + '</b></span>'
+                + '<span id="idt-drill-match" style="display:none"></span>';
         }
 
         // Update displayColumns from API response if provided
@@ -628,30 +729,8 @@
             rebuildTableHeader();
         }
 
-        var tbody = document.getElementById('idt-drill-tbody');
-        if (!list.identities || list.identities.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="' + state.displayColumns.length + '" class="idt-empty">No matching identities.</td></tr>';
-        } else {
-            var html = '';
-            list.identities.forEach(function (id) {
-                html += '<tr>';
-                state.displayColumns.forEach(function (col, idx) {
-                    var value = getIdentityFieldValue(id, col);
-                    var hidden = state.visibleColumns.indexOf(col) < 0 ? ' style="display:none"' : '';
-                    var cls = '';
-                    if (col === 'status') {
-                        var statusCls = value === 'Active' ? 'idt-badge-green' : 'idt-badge-red';
-                        html += '<td data-col-idx="' + idx + '"' + hidden + '><span class="idt-badge ' + statusCls + '">' + esc(value) + '</span></td>';
-                    } else if (col === 'name') {
-                        html += '<td data-col-idx="' + idx + '" class="idt-mono"' + hidden + '>' + esc(value) + '</td>';
-                    } else {
-                        html += '<td data-col-idx="' + idx + '"' + hidden + '>' + esc(value) + '</td>';
-                    }
-                });
-                html += '</tr>';
-            });
-            tbody.innerHTML = html;
-        }
+        state.drillIdentities = list.identities || [];
+        renderDrillRows();
 
         var pg = document.getElementById('idt-pagination');
         var prev = list.pageNumber > 1;
@@ -675,13 +754,102 @@
         }
     }
 
-    function rebuildTableHeader() {
-        var headerHtml = '<tr>';
+    function buildDrillHeader() {
+        var html = '<tr>';
         state.displayColumns.forEach(function (col, idx) {
             var hidden = state.visibleColumns.indexOf(col) < 0 ? ' style="display:none"' : '';
-            headerHtml += '<th data-col-idx="' + idx + '"' + hidden + '>' + esc(formatColumnName(col)) + '</th>';
+            var sorted = state.drillSort.col === col ? (state.drillSort.asc ? ' sorted-asc' : ' sorted-desc') : '';
+            html += '<th data-col-idx="' + idx + '" data-col="' + esc(col) + '" class="idt-sortable' + sorted + '"' + hidden
+                + ' tabindex="0" role="button" aria-label="' + esc(formatColumnName(col)) + ', click to sort">'
+                + esc(formatColumnName(col)) + '<span class="idt-sort-icon" aria-hidden="true"></span></th>';
         });
-        headerHtml += '</tr>';
+        return html + '</tr>';
+    }
+
+    function contextPath() {
+        if (window.SailPoint && window.SailPoint.CONTEXT_PATH) return window.SailPoint.CONTEXT_PATH;
+        return '/' + window.location.pathname.split('/')[1];
+    }
+
+    function identityUrl(id) {
+        return contextPath() + '/define/identity/identity.jsf?id=' + encodeURIComponent(id);
+    }
+
+    function drillCellText(identity, col) {
+        var v = getIdentityFieldValue(identity, col);
+        return v === null || v === undefined ? '' : String(v);
+    }
+
+    // Renders the loaded page of identities, applying the search box and the sort column
+    function renderDrillRows() {
+        var tbody = document.getElementById('idt-drill-tbody');
+        if (!tbody) return;
+
+        var all = state.drillIdentities || [];
+        var rows = all.slice();
+        var q = (state.drillSearch || '').trim().toLowerCase();
+        if (q) {
+            rows = rows.filter(function (identity) {
+                return state.displayColumns.some(function (col) {
+                    return drillCellText(identity, col).toLowerCase().indexOf(q) >= 0;
+                });
+            });
+        }
+
+        var sort = state.drillSort;
+        if (sort.col) {
+            var dir = sort.asc ? 1 : -1;
+            rows.sort(function (a, b) {
+                var x = drillCellText(a, sort.col).toLowerCase();
+                var y = drillCellText(b, sort.col).toLowerCase();
+                var nx = parseFloat(x), ny = parseFloat(y);
+                if (!isNaN(nx) && !isNaN(ny) && String(nx) === x && String(ny) === y) return (nx - ny) * dir;
+                return x < y ? -dir : (x > y ? dir : 0);
+            });
+        }
+
+        var match = document.getElementById('idt-drill-match');
+        if (match) {
+            if (q) {
+                match.style.display = '';
+                match.innerHTML = '<b>' + rows.length + '</b> of <b>' + all.length + '</b> on this page match';
+            } else {
+                match.style.display = 'none';
+            }
+        }
+
+        if (rows.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="' + state.displayColumns.length + '" class="idt-empty">'
+                + (q ? 'No identities on this page match your search.' : 'No matching identities.') + '</td></tr>';
+            return;
+        }
+
+        var html = '';
+        rows.forEach(function (identity) {
+            html += '<tr>';
+            state.displayColumns.forEach(function (col, idx) {
+                var value = getIdentityFieldValue(identity, col);
+                var hidden = state.visibleColumns.indexOf(col) < 0 ? ' style="display:none"' : '';
+                if (col === 'status') {
+                    var statusCls = value === 'Active' ? 'idt-badge-green' : 'idt-badge-red';
+                    html += '<td data-col-idx="' + idx + '"' + hidden + '><span class="idt-badge ' + statusCls + '">' + esc(value) + '</span></td>';
+                } else if (col === 'name') {
+                    var label = esc(value);
+                    if (identity.id) {
+                        label = '<a class="idt-link idt-id-link" href="' + esc(identityUrl(identity.id)) + '" target="_blank" rel="noopener noreferrer" title="Open this identity">' + label + '</a>';
+                    }
+                    html += '<td data-col-idx="' + idx + '" class="idt-mono"' + hidden + '>' + label + '</td>';
+                } else {
+                    html += '<td data-col-idx="' + idx + '"' + hidden + '>' + esc(value) + '</td>';
+                }
+            });
+            html += '</tr>';
+        });
+        tbody.innerHTML = html;
+    }
+
+    function rebuildTableHeader() {
+        var headerHtml = buildDrillHeader();
 
         // Only update the drilldown table header, not the stats table header
         var drillCard = document.getElementById('idt-drill-card');
@@ -696,7 +864,7 @@
     /* ---------------- helpers ---------------- */
 
     function showError(err) {
-        console.error('Identity Type Dashboard error:', err);
+        console.error('Identity Attribute Dashboard error:', err);
         var app = document.getElementById('idt-app');
         if (app) {
             var div = document.createElement('div');

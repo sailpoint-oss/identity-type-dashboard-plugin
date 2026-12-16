@@ -13,16 +13,30 @@
     var distChart = null;
     var statusChart = null;
 
-    // Vibrant palette
+    // Brand palette (navy, orange, then supporting colours)
     var PALETTE = [
-        '#378ADD', '#EF9F27', '#1D9E75', '#D85A30', '#7F77DD',
-        '#D4537E', '#639922', '#185FA5', '#993556', '#854F0B',
-        '#3C3489', '#3B6D11'
+        '#172a45', '#e59400', '#4f7cac', '#1fa187', '#e0604f',
+        '#8795a8', '#f2c14e', '#7a6bc4', '#7fb7e6', '#a1427b',
+        '#7a9a3c', '#8a5a2b'
     ];
+
+    var FONT_FAMILY = "'Source Sans 3', 'Segoe UI', Roboto, Arial, sans-serif";
+
+    function applyChartDefaults() {
+        if (typeof Chart === 'undefined' || !Chart.defaults) return;
+        Chart.defaults.font.family = FONT_FAMILY;
+        Chart.defaults.font.size = 13;
+    }
+
+    // In dark mode the navy slice would vanish into the card, so use a lighter blue
+    function paletteColor(i) {
+        var c = PALETTE[i % PALETTE.length];
+        return (c === '#172a45' && isDarkMode()) ? '#6fa0e8' : c;
+    }
 
     function colors(n) {
         var out = [];
-        for (var i = 0; i < n; i++) out.push(PALETTE[i % PALETTE.length]);
+        for (var i = 0; i < n; i++) out.push(paletteColor(i));
         return out;
     }
 
@@ -33,14 +47,14 @@
     function themeColors() {
         var dark = isDarkMode();
         return {
-            textPrimary:   dark ? '#f1f5f9' : '#1a202c',
-            textSecondary: dark ? '#94a3b8' : '#64748b',
-            border:        dark ? '#334155' : '#e2e8f0',
-            gridLines:     dark ? '#1e293b' : '#f1f5f9',
-            cardBorder:    dark ? '#1e293b' : '#ffffff',
-            tooltipBg:     dark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(26, 32, 44, 0.95)',
-            active:        dark ? '#10b981' : '#1D9E75',
-            inactive:      dark ? '#ef4444' : '#E24B4A'
+            textPrimary:   dark ? '#e8edf5' : '#172a45',
+            textSecondary: dark ? '#97a6bb' : '#637381',
+            border:        dark ? '#263a58' : '#dfe3e7',
+            gridLines:     dark ? '#263a58' : '#edf0f3',
+            cardBorder:    dark ? '#14233a' : '#ffffff',
+            tooltipBg:     dark ? 'rgba(8, 16, 30, 0.96)' : 'rgba(23, 42, 69, 0.96)',
+            active:        dark ? '#34d399' : '#1f9d6b',
+            inactive:      dark ? '#f87171' : '#d6454a'
         };
     }
 
@@ -62,7 +76,7 @@
             labels: {
                 boxWidth: 12,
                 padding: 14,
-                font: { size: 12, weight: '500' },
+                font: { size: 13, weight: '600' },
                 color: t.textPrimary,
                 usePointStyle: true,
                 pointStyle: 'circle'
@@ -74,11 +88,12 @@
        Distribution chart - shows the breakdown of identities by type
        Supports: donut, pie, polarArea
     ================================================================== */
-    function renderDistribution(canvasId, data, chartType) {
+    function renderDistribution(canvasId, data, chartType, onSelect) {
         var ctx = document.getElementById(canvasId);
         if (!ctx) return;
         if (distChart) { distChart.destroy(); distChart = null; }
 
+        applyChartDefaults();
         var t = themeColors();
         var labels = data.map(function (d) { return d.identityType; });
         var totals = data.map(function (d) { return d.totalCount; });
@@ -94,7 +109,7 @@
                     backgroundColor: palette,
                     borderWidth: 3,
                     borderColor: t.cardBorder,
-                    hoverOffset: 8
+                    hoverOffset: 10
                 }]
             },
             options: {
@@ -128,7 +143,7 @@
         };
 
         if (type === 'doughnut' || type === 'donut') {
-            config.options.cutout = '65%';
+            config.options.cutout = '68%';
         }
         if (type === 'polarArea') {
             config.options.scales = {
@@ -140,6 +155,9 @@
             };
         }
 
+        attachClick(config.options, onSelect && function (els) {
+            onSelect(labels[els[0].index], null);
+        });
         distChart = new Chart(ctx, config);
     }
 
@@ -147,11 +165,12 @@
        Status chart - active vs inactive comparison
        Supports: bar (vertical), horizontalBar, stackedBar, line, area
     ================================================================== */
-    function renderStatus(canvasId, data, chartType) {
+    function renderStatus(canvasId, data, chartType, onSelect) {
         var ctx = document.getElementById(canvasId);
         if (!ctx) return;
         if (statusChart) { statusChart.destroy(); statusChart = null; }
 
+        applyChartDefaults();
         var t = themeColors();
         var labels    = data.map(function (d) { return d.identityType; });
         var actives   = data.map(function (d) { return d.activeCount; });
@@ -223,6 +242,12 @@
             };
         }
 
+        // Clicking a single bar/point also tells the caller whether it was the Active or Inactive series
+        attachClick(config.options, onSelect && function (els) {
+            var e = els[0];
+            var status = els.length === 1 ? (e.datasetIndex === 0 ? 'active' : 'inactive') : null;
+            onSelect(labels[e.index], status);
+        });
         statusChart = new Chart(ctx, config);
     }
 
@@ -331,6 +356,36 @@
         };
     }
 
+    function attachClick(options, handler) {
+        if (!handler) return;
+        options.onClick = function (evt, elements) {
+            if (elements && elements.length) handler(elements);
+        };
+        options.onHover = function (evt, elements) {
+            var target = evt && evt.native && evt.native.target;
+            if (target) target.style.cursor = elements && elements.length ? 'pointer' : 'default';
+        };
+    }
+
+    // Save a chart as a PNG (the canvas is transparent, so paint the card colour behind it)
+    function downloadPng(canvasId, filename) {
+        var src = document.getElementById(canvasId);
+        if (!src) return;
+        var out = document.createElement('canvas');
+        out.width = src.width;
+        out.height = src.height;
+        var g = out.getContext('2d');
+        g.fillStyle = isDarkMode() ? '#14233a' : '#ffffff';
+        g.fillRect(0, 0, out.width, out.height);
+        g.drawImage(src, 0, 0);
+        var a = document.createElement('a');
+        a.href = out.toDataURL('image/png');
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+    }
+
     function hexToRgba(hex, alpha) {
         var r = parseInt(hex.slice(1, 3), 16);
         var g = parseInt(hex.slice(3, 5), 16);
@@ -342,6 +397,8 @@
     root.IdentityTypeCharts = {
         renderDistribution: renderDistribution,
         renderStatus:       renderStatus,
+        color:              paletteColor,
+        downloadPng:        downloadPng,
         // Legacy aliases for backwards compatibility
         renderDonut: function (id, data) { renderDistribution(id, data, 'doughnut'); },
         renderBar:   function (id, data) { renderStatus(id, data, 'bar'); }

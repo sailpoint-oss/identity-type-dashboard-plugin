@@ -1,0 +1,28 @@
+# Build output
+build/
+dist/
+*.class
+*.jar
+!lib/*.jar
+
+# Per-developer build overrides (never commit)
+user.build.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.project
+.classpath
+.settings/
+.factorypath
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Java/Maven leftovers (in case someone mixes builds)
+target/
+
+# Logs
+*.log

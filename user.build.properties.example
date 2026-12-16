@@ -1,0 +1,13 @@
+#
+# Copy this file to "user.build.properties" and edit it to override any
+# settings in build.properties for your local development environment.
+# user.build.properties is gitignored. Never commit it.
+#
+# Example:
+#
+#iiq.home=C:/SailPoint-IIQ-9.0/webapps/identityiq
+#iiq8.home=C:/SailPoint-IIQ-8.5/webapps/identityiq
+#
+# Uncomment while iterating so a re-install of the same version is accepted.
+# Leave it commented for a release build.
+#version=1.0.5-dev

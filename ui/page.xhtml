@@ -1,20 +1,15 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!-- Identity Type Dashboard Plugin -->
+<!-- Identity Attribute Dashboard Plugin -->
 <!DOCTYPE html
   PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:c="http://java.sun.com/jstl/core"
-  xmlns:f="http://java.sun.com/jsf/core" xmlns:h="http://java.sun.com/jsf/html" xmlns:sp="http://sailpoint.com/ui"
-  xmlns:t="http://myfaces.apache.org/tomahawk" xmlns:ui="http://java.sun.com/jsf/facelets">
+  xmlns:f="jakarta.faces.core" xmlns:h="jakarta.faces.html" xmlns:sp="http://sailpoint.com/ui"
+    xmlns:ui="jakarta.faces.facelets">
 
 <body>
   <ui:composition>
     <!-- Main dashboard container -->
-    <div id="idt-app" class="idt-root" style="
-          background: #ffffff;
-          top: 100px !important;
-          height: 100%;
-          bottom: 0 !important;
-        ">
+    <div id="idt-app" class="idt-root">
       <div class="idt-loading">
         <div class="idt-spinner"></div>
         <p>Loading dashboard...</p>
@@ -31,6 +26,28 @@
 
     <!-- Bootstrap the dashboard on page load -->
     <script type="text/javascript">
+      // //<![CDATA[
+      // (function () {
+      //   // Calculate the REST API base URL
+      //   var base = (typeof PluginHelper !== 'undefined')
+      //     ? PluginHelper.getPluginRestUrl('identityTypeDashboard')
+      //     : '#{plugins.requestContextPath}/plugin/rest/identityTypeDashboard';
+      //   window.IDT_REST_BASE = base;
+
+      //   // Start dashboard when ready
+      //   if (document.readyState === 'loading') {
+      //     document.addEventListener('DOMContentLoaded', function () {
+      //       if (window.IdentityTypeDashboard && window.IdentityTypeDashboard.start) {
+      //         window.IdentityTypeDashboard.start();
+      //       }
+      //     });
+      //   } else {
+      //     if (window.IdentityTypeDashboard && window.IdentityTypeDashboard.start) {
+      //       window.IdentityTypeDashboard.start();
+      //     }
+      //   }
+      // }());
+      // //]]>
       //<![CDATA[
       (function () {
         var base;
